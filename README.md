@@ -11,7 +11,10 @@
 > 3. **Limitation of Liability**: IN NO EVENT SHALL THE AUTHORS, CONTRIBUTORS, OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 > 4. **No Guarantee of Critical Monitoring**: This software is not intended for high-risk, life-critical, medical, or mission-critical monitoring. The author accepts **zero liability** for any property damage, inventory/food spoilage, equipment failure, business interruption, or missed alerts resulting from the use or failure of this software.
 
-This custom component integrates the **MOCREO IoT Platform** into Home Assistant, enabling local tracking of devices via the MOCREO Cloud Public API.
+This custom component integrates the **MOCREO IoT Platform** into Home Assistant, enabling tracking of devices via the MOCREO Cloud Public API.
+
+> [!NOTE]
+> Only the **MOCREO Smart System** is supported (the MOCREO Smart app, app.mocreo.com). Devices in the older **MOCREO Sensor** app (portal.mocreo.com) use a different API: logging in works, but setup reports that no assets were found.
 
 ## Hardware & Product Line Support
 
@@ -28,7 +31,7 @@ This integration dynamically discovers and supports all MOCREO product families:
 
 ## Features
 
-- **Automated Authentication Flow**: Just type in your MOCREO account email and password; the integration will automatically retrieve your assets and generate a secure API Key for Home Assistant.
+- **Automated Authentication Flow**: Just type in your MOCREO account email and password; the integration retrieves your assets and sets up a read-only API key for Home Assistant. If the asset already has API keys, you choose whether to use one of them or create a new one.
 - **Dynamic Entity Discovery**: Automatically creates sensor and binary sensor entities based on the properties reported by each device.
 - **Sensors & Measurements Supported**:
   - **Temperature** (`°C` or `°F`, scaled automatically)
@@ -83,9 +86,15 @@ You can install this integration via the Home Assistant Community Store (HACS):
    - **Email**: Your MOCREO login email
    - **Password**: Your MOCREO login password
 5. Click **Submit**. 
-   * If you have only one Asset, the integration will auto-select it, generate an API Key, and finish setup.
+   * If you have only one Asset, the integration will auto-select it.
    * If you have multiple Assets, you will be prompted with a dropdown to select which asset/location you want to sync.
-6. The integration will automatically load all your devices!
+6. If the asset has no API keys yet, a read-only key is created. Otherwise, the existing keys are listed and you choose:
+   * **Use an existing key**: paste the full key. MOCREO shows it only once, when it is created, so you need a saved copy.
+   * **Create a new read-only key, keep the old ones**: not offered if the asset already has 10 keys, the most MOCREO allows.
+   * **Create a new read-only key, delete old ones**: you select which keys to delete. Anything else using a deleted key stops working immediately.
+7. The integration will automatically load all your devices!
+
+If the key is later deleted or expires, Home Assistant asks you to log in again.
 
 ## License
 

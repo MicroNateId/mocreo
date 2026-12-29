@@ -6,7 +6,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -22,19 +22,22 @@ async def async_setup_entry(
 ) -> None:
     """Set up MOCREO binary sensors based on a config entry."""
     coordinator = hass.data[DOMAIN][entry.entry_id]
+    known: set[tuple[type[BinarySensorEntity], str]] = set()
 
-    if not coordinator.data:
-        await coordinator.async_refresh()
-
-    entities: list[BinarySensorEntity] = []
-    if coordinator.data:
+    @callback
+    def add_new_entities() -> None:
+        """Add entities for devices and properties that were not seen before."""
+        new = []
         for device_id, device in coordinator.data.items():
-            entities.append(MocreoOnlineBinarySensor(coordinator, device_id))
-            properties = device.get("properties", {})
-            if "water_leak" in properties:
-                entities.append(MocreoWaterLeakBinarySensor(coordinator, device_id))
+            classes = [MocreoOnlineBinarySensor]
+            if "water_leak" in device["properties"]:
+                classes.append(MocreoWaterLeakBinarySensor)
+            new += [(cls, device_id) for cls in classes if (cls, device_id) not in known]
+        known.update(new)
+        async_add_entities(cls(coordinator, device_id) for cls, device_id in new)
 
-    async_add_entities(entities)
+    add_new_entities()
+    entry.async_on_unload(coordinator.async_add_listener(add_new_entities))
 
 class MocreoOnlineBinarySensor(CoordinatorEntity, BinarySensorEntity):
     """Representation of a MOCREO online binary sensor."""
@@ -68,6 +71,11 @@ class MocreoOnlineBinarySensor(CoordinatorEntity, BinarySensorEntity):
             self._attr_icon = "mdi:thermometer-water"
         else:
             self._attr_icon = "mdi:signal-distance-variant"
+
+    @property
+    def available(self) -> bool:
+        """Return whether the last update succeeded and included the device."""
+        return super().available and self._device_id in self.coordinator.data
 
     @property
     def is_on(self) -> bool:
@@ -109,13 +117,18 @@ class MocreoWaterLeakBinarySensor(CoordinatorEntity, BinarySensorEntity):
         self._attr_icon = "mdi:water-alert"
 
     @property
-    def is_on(self) -> bool:
-        """Return true if water leak is detected."""
+    def available(self) -> bool:
+        """Return whether the last update succeeded and included the device."""
+        return super().available and self._device_id in self.coordinator.data
+
+    @property
+    def is_on(self) -> bool | None:
+        """Return true if water leak is detected, None if not reported."""
         device = self.coordinator.data.get(self._device_id)
         if device:
             val = device.get("properties", {}).get("water_leak")
-            return bool(val)
-        return False
+            return None if val is None else bool(val)
+        return None
 
     @property
     def device_info(self) -> DeviceInfo:
