@@ -1,3 +1,14 @@
+const METRICS = {
+  temperature: { label: 'Temp', css: 'temp-val' },
+  humidity: { label: 'Humidity', css: 'humidity-val' },
+  battery: { label: 'Battery', css: 'battery-val' },
+};
+
+const escapeHtml = value => String(value).replace(
+  /[&<>"']/g,
+  c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
+);
+
 class MocreoCard extends HTMLElement {
   constructor() {
     super();
@@ -28,114 +39,78 @@ class MocreoCard extends HTMLElement {
     const root = this.shadowRoot;
     const states = this._hass.states || {};
     
+    // Use the entity registry, not names: users rename devices and rooms freely.
     const devices = {};
-    Object.keys(states).forEach(id => {
-      if (!id.startsWith('sensor.') && !id.startsWith('binary_sensor.')) return;
+    Object.values(this._hass.entities || {}).forEach(entry => {
+      if (entry.platform !== 'mocreo' || !entry.device_id) return;
 
-      const stateObj = states[id];
-      const friendlyName = stateObj.attributes.friendly_name || id;
-      const lowerName = friendlyName.toLowerCase();
-      const lowerId = id.toLowerCase();
+      const stateObj = states[entry.entity_id];
+      if (!stateObj) return;
 
-      if (lowerName.includes('base') || lowerName.includes('hub') || lowerName.includes('gateway') || lowerName.includes('lora') || lowerName.includes('update') || lowerName.includes('platform')) return;
-      if (lowerId.includes('base') || lowerId.includes('hub') || lowerId.includes('gateway') || lowerId.includes('lora') || lowerId.includes('update') || lowerId.includes('platform')) return;
-
-      let devName = '';
-      if (lowerName.includes('master bedroom') || lowerName.includes('master bed') || lowerId.includes('master_bed')) {
-        devName = 'Master Bedroom';
-      } else if (lowerName.includes('girls bedroom') || lowerId.includes('girls_bedroom')) {
-        devName = 'Girls Bedroom';
-      } else if (lowerName.includes('guest bedroom') || lowerName.includes('guest bed') || lowerId.includes('guest_bed')) {
-        devName = 'Guest Bedroom';
-      } else {
-        return;
-      }
-
-      if (!devices[devName]) {
-        devices[devName] = {
-          name: devName,
-          temp: undefined,
-          tempUnit: '°F',
-          humidity: undefined,
-          battery: undefined,
-          online: undefined,
+      if (!devices[entry.device_id]) {
+        const device = (this._hass.devices || {})[entry.device_id] || {};
+        devices[entry.device_id] = {
+          name: device.name_by_user || device.name || 'MOCREO device',
+          online: false,
+          leak: false,
+          hasReadings: false,
+          metrics: {},
         };
       }
-      
-      const deviceClass = stateObj.attributes.device_class;
 
-      if (deviceClass === 'temperature' || id.endsWith('_temperature') || id.endsWith('temperature_temperature')) {
-        devices[devName].temp = stateObj.state;
-        if (stateObj.attributes.unit_of_measurement) {
-          devices[devName].tempUnit = stateObj.attributes.unit_of_measurement;
+      const dev = devices[entry.device_id];
+      const { device_class: deviceClass, unit_of_measurement: unit } = stateObj.attributes;
+
+      if (deviceClass === 'connectivity') {
+        dev.online = stateObj.state === 'on';
+      } else if (deviceClass === 'moisture') {
+        dev.leak = stateObj.state === 'on';
+      } else if (METRICS[deviceClass]) {
+        dev.hasReadings = true;
+        if (stateObj.state !== '' && !isNaN(Number(stateObj.state))) {
+          dev.metrics[deviceClass] = `${stateObj.state}${unit || ''}`;
         }
-      } else if (deviceClass === 'humidity' || id.endsWith('_humidity') || id.includes('humidity')) {
-        devices[devName].humidity = stateObj.state;
-      } else if (deviceClass === 'battery' || id.endsWith('_battery') || id.includes('battery')) {
-        devices[devName].battery = stateObj.state;
-      } else if (id.includes('online') || deviceClass === 'connectivity') {
-        devices[devName].online = stateObj.state === 'on' || stateObj.state === 'true';
       }
     });
 
-    let totalDevices = 0;
-    let onlineCount = 0;
-    let devicesHtml = '';
+    // Sensors first, then devices without readings (hubs), each by name.
+    const sorted = Object.values(devices).sort(
+      (a, b) => b.hasReadings - a.hasReadings || a.name.localeCompare(b.name)
+    );
+    const totalDevices = sorted.length;
+    const onlineCount = sorted.filter(dev => dev.online).length;
 
-    Object.keys(devices).sort().forEach(devName => {
-      const dev = devices[devName];
-
-      const hasTemp = dev.temp !== undefined && dev.temp !== 'unavailable' && dev.temp !== 'unknown' && !isNaN(parseFloat(dev.temp));
-      const hasHumidity = dev.humidity !== undefined && dev.humidity !== 'unavailable' && dev.humidity !== 'unknown' && !isNaN(parseFloat(dev.humidity));
-      const hasBattery = dev.battery !== undefined && dev.battery !== 'unavailable' && dev.battery !== 'unknown' && !isNaN(parseFloat(dev.battery));
-
-      if (!hasTemp && !hasHumidity) return;
-
-      totalDevices++;
-      const isOnline = dev.online !== undefined ? dev.online : true;
-      if (isOnline) onlineCount++;
-
-      let metricsHtml = '';
-      if (hasTemp) {
-        metricsHtml += `
+    let devicesHtml = sorted.map(dev => {
+      let metricsHtml = Object.keys(METRICS)
+        .filter(key => dev.metrics[key] !== undefined)
+        .map(key => `
           <div class="metric-box">
-            <span class="metric-label">Temp</span>
-            <span class="metric-val temp-val">${dev.temp}${dev.tempUnit}</span>
+            <span class="metric-label">${METRICS[key].label}</span>
+            <span class="metric-val ${METRICS[key].css}">${escapeHtml(dev.metrics[key])}</span>
           </div>
-        `;
-      }
-      if (hasHumidity) {
-        metricsHtml += `
-          <div class="metric-box">
-            <span class="metric-label">Humidity</span>
-            <span class="metric-val humidity-val">${dev.humidity}%</span>
-          </div>
-        `;
-      }
-      if (hasBattery) {
-        metricsHtml += `
-          <div class="metric-box">
-            <span class="metric-label">Battery</span>
-            <span class="metric-val battery-val">${dev.battery}%</span>
-          </div>
-        `;
+        `).join('');
+      if (dev.hasReadings && metricsHtml === '') {
+        metricsHtml = '<span class="no-data">Unavailable</span>';
       }
 
-      devicesHtml += `
+      return `
         <div class="device-card">
           <div class="device-name">
-            <span>${devName}</span>
-            <span class="status-badge ${isOnline ? 'online' : 'offline'}">${isOnline ? 'Online' : 'Offline'}</span>
+            <span>${escapeHtml(dev.name)}</span>
+            <span>
+              ${dev.leak ? '<span class="status-badge offline">Leak</span>' : ''}
+              <span class="status-badge ${dev.online ? 'online' : 'offline'}">${dev.online ? 'Online' : 'Offline'}</span>
+            </span>
           </div>
           <div class="metrics-grid">
             ${metricsHtml}
           </div>
         </div>
       `;
-    });
+    }).join('');
 
     if (devicesHtml === '') {
-      devicesHtml = '<div style="color:#94a3b8; grid-column: 1/-1; text-align: center; padding: 20px;">Searching for MOCREO devices...</div>';
+      devicesHtml = '<div style="color:#94a3b8; grid-column: 1/-1; text-align: center; padding: 20px;">No MOCREO devices found</div>';
     }
 
     root.innerHTML = `
@@ -239,6 +214,7 @@ class MocreoCard extends HTMLElement {
         .temp-val { color: #38bdf8; }
         .humidity-val { color: #818cf8; }
         .battery-val { color: #facc15; }
+        .no-data { font-size: 0.8rem; color: #94a3b8; }
       </style>
       <ha-card>
         <div class="header">

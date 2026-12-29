@@ -58,7 +58,6 @@ def main():
     token = login_res.get("result", {}).get("access_token") or login_res.get("result", {}).get("token")
     if not token:
         print("Error: Failed to obtain access token from response.")
-        print(f"Debug - Full Response: {json.dumps(login_res, indent=2)}")
         return
 
     headers = {"Authorization": f"Bearer {token}"}
@@ -98,16 +97,22 @@ def main():
     asset_id = selected_asset.get("id")
     asset_name = selected_asset.get("displayName")
 
+    try:
+        keys = make_request(f"{BASE_URL}/assets/{asset_id}/apikeys", headers=headers).get("result") or []
+    except Exception as e:
+        print(f"Failed to check for existing API keys: {e}")
+        return
+    if keys:
+        print("\nThis asset already has API keys (their secrets cannot be shown again):")
+        for key in keys:
+            print(f"  - {key.get('displayName')} (mok_{key.get('prefix')}_...), last used: {key.get('lastUsedAt') or 'never'}")
+        if input("Create another one? [y/N]: ").strip().lower() != "y":
+            return
+
     print(f"\nGenerating permanent API Key for asset '{asset_name}'...")
     key_payload = {
         "displayName": "Home Assistant Integration",
-        "permissions": [
-            "asset.read",
-            "asset.update",
-            "device.read",
-            "device.update",
-            "membership.read"
-        ],
+        "permissions": ["device.read"],
         "expiresAt": None
     }
 

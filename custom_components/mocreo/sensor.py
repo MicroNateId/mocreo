@@ -9,7 +9,7 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE, UnitOfTemperature
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -27,21 +27,22 @@ async def async_setup_entry(
 ) -> None:
     """Set up MOCREO sensors based on a config entry."""
     coordinator = hass.data[DOMAIN][entry.entry_id]
+    known: set[tuple[str, str]] = set()
 
-    if not coordinator.data:
-        await coordinator.async_refresh()
+    @callback
+    def add_new_entities() -> None:
+        """Add entities for devices and properties that were not seen before."""
+        new = {
+            (device_id, field)
+            for device_id, device in coordinator.data.items()
+            for field in SUPPORTED_FIELDS
+            if field in device["properties"]
+        } - known
+        known.update(new)
+        async_add_entities(MocreoSensor(coordinator, *key) for key in sorted(new))
 
-    _LOGGER.debug("MOCREO_COORDINATOR_DATA_KEYS: %s", list(coordinator.data.keys()) if coordinator.data else None)
-
-    entities: list[SensorEntity] = []
-    if coordinator.data:
-        for device_id, device in coordinator.data.items():
-            properties = device.get("properties", {})
-            for field in SUPPORTED_FIELDS:
-                if field in properties:
-                    entities.append(MocreoSensor(coordinator, device_id, field))
-
-    async_add_entities(entities)
+    add_new_entities()
+    entry.async_on_unload(coordinator.async_add_listener(add_new_entities))
 
 class MocreoSensor(CoordinatorEntity, SensorEntity):
     """Representation of a MOCREO sensor."""
@@ -84,6 +85,11 @@ class MocreoSensor(CoordinatorEntity, SensorEntity):
             
         self._attr_unique_id = f"mocreo_{device_id}_{sensor_type}"
         self._attr_has_entity_name = True
+
+    @property
+    def available(self) -> bool:
+        """Return whether the last update succeeded and included the device."""
+        return super().available and self._device_id in self.coordinator.data
 
     @property
     def native_value(self) -> Any:

@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "MOCREO IoT Platform Setup",
-        "description": "Log in with your MOCREO account credentials. The integration will automatically discover your assets and generate a secure API Key for Home Assistant.",
+        "description": "Log in with your MOCREO Smart System account (the MOCREO Smart app or app.mocreo.com). Your password is not stored. Accounts of the older MOCREO Sensor app are not supported.",
         "data": {
           "email": "Email",
           "password": "Password"
@@ -15,17 +15,57 @@
         "data": {
           "asset_id": "Asset"
         }
+      },
+      "check_keys": {
+        "title": "Check existing API keys",
+        "description": "Submit to try again."
+      },
+      "api_key": {
+        "title": "API key",
+        "description": "This asset already has API keys:\n\n{keys}\n\nMOCREO shows a full key only when it is created, so to use one of these you need a saved copy of it.",
+        "menu_options": {
+          "existing_key": "Use an existing key (paste it)",
+          "create_key": "Create a new read-only key, keep the old ones",
+          "replace_keys": "Create a new read-only key, delete old ones"
+        }
+      },
+      "existing_key": {
+        "title": "Use an existing API key",
+        "description": "Paste the full key, starting with `mok_`. It needs the `device.read` permission.\n\n{keys}",
+        "data": {
+          "api_key": "API key"
+        }
+      },
+      "reauth_confirm": {
+        "title": "MOCREO API key rejected",
+        "description": "The API key was revoked, has expired or lacks permission. Log in to replace it.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
+      },
+      "replace_keys": {
+        "title": "Replace API keys",
+        "description": "A new read-only key is created and the keys you select are permanently deleted. Anything else using a deleted key stops working immediately, so select only keys you recognize.\n\n{keys}",
+        "data": {
+          "delete_keys": "Keys to delete"
+        }
       }
     },
     "error": {
       "cannot_connect": "Failed to connect to the MOCREO API. Please check your network or try again.",
       "invalid_auth": "Invalid email or password. Please try again.",
       "forbidden": "Access forbidden. Check account permissions.",
-      "invalid_asset": "The selected Asset ID is invalid or cannot be reached.",
-      "no_assets": "No assets found under this MOCREO account. Set up an asset first.",
-      "api_key_failed": "Failed to generate an API Key. Please verify account permissions.",
-      "api_error": "MOCREO API returned an error.",
-      "unknown": "An unexpected error occurred."
+      "no_assets": "This account has no assets in the MOCREO Smart System. If your devices are in the older MOCREO Sensor app (portal.mocreo.com), this integration does not support them.",
+      "api_key_list_failed": "Could not check which API keys already exist.",
+      "api_key_failed": "Failed to create an API key. Please verify account permissions.",
+      "invalid_api_key": "MOCREO rejected this key for this asset. Check that it is complete, not expired, and has the device.read permission.",
+      "wrong_account": "This account does not have access to the asset that is set up.",
+      "no_keys_selected": "Select at least one key to delete."
+    },
+    "abort": {
+      "already_configured": "This MOCREO asset is already set up.",
+      "reauth_successful": "The API key was replaced."
     }
   }
 }
